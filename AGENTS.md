@@ -15,7 +15,7 @@ This repository contains a Linux installer and installation record for Google An
 - `antigravity-manager.svg`: icon for the GUI. Deliberately unlike the Antigravity product icons, and optional — `install.py` falls back to a stock icon name when it is absent.
 
 `--install-gui` warns about missing PyGObject or `pkexec` rather than refusing to install, because those packages can be added later. Keep it a warning: making it fatal would block a valid "install now, add the packages afterwards" flow. Keep it present too — without it the only symptom is a menu entry that silently does nothing.
-- `tests/test_install_config.py`: the whole test suite. `tests/fixtures/download_page.html` is a trimmed excerpt of the real download page.
+- `tests/test_install_config.py` and `tests/test_gui.py`: the test suite. `tests/fixtures/download_page.html` is a trimmed excerpt of the real download page.
 
 Three entry points reach the same code: `install.sh` downloads and runs `install.py`, `gui.py` imports and runs `install.py`, and `install.py` runs standalone. Any behaviour change belongs in `install.py` so all three inherit it.
 
@@ -118,7 +118,7 @@ Quit a running Antigravity app or IDE before updating it, and never run the upda
 
 The installer moves the old install roots to `.previous` siblings, such as `/opt/antigravity.previous` and `/opt/antigravity-ide.previous`.
 
-After confirming the new version works, the `.previous` directories may be removed manually.
+After confirming the new version works, remove the `.previous` directories with `sudo env ANTIGRAVITY_INSTALL_MODE=system ./install.py --clean-previous` (or the GUI's cleanup button), or remove them manually.
 
 ## Repository Hygiene
 

@@ -16,8 +16,8 @@ Three ways to drive it:
 | | |
 |---|---|
 | [One-line install](#quick-install) | `curl … \| sudo sh`, no clone needed |
-| [CLI](#usage) | `./install.py ide app`, plus `--check` and `--force` |
-| [GUI](#gui) | version table and one-click update, installable into the application menu |
+| [CLI](#usage) | `./install.py ide app`, plus `--check`, `--force`, `--clean-previous`, and `--uninstall` |
+| [GUI](#gui) | version table, one-click update, uninstall, and `.previous` backup cleanup |
 
 See also [`INSTALLATION.md`](./INSTALLATION.md) for the redacted OS, runtime, version, and install state captured during setup, [`INSTALL_NOTES.md`](./INSTALL_NOTES.md) for the installation narrative and troubleshooting history, and [`KNOWN_ISSUES.md`](./KNOWN_ISSUES.md) for current Linux-specific issues and workarounds.
 
@@ -68,6 +68,8 @@ BOOTSTRAP=https://raw.githubusercontent.com/raybird/antigravity-installer/main/i
 curl -fsSL $BOOTSTRAP | sh -s -- --check ide app    # report versions, no sudo
 curl -fsSL $BOOTSTRAP | sudo sh -s -- ide           # IDE only
 curl -fsSL $BOOTSTRAP | sudo sh -s -- --force ide   # repair a damaged install
+curl -fsSL $BOOTSTRAP | sudo sh -s -- --clean-previous        # remove .previous backups
+curl -fsSL $BOOTSTRAP | sudo sh -s -- --uninstall ide app     # uninstall products
 ```
 
 `main` moves whenever this repo changes, so the one-line install runs whatever it holds at that moment. To run a fixed revision instead, pin the ref in both the URL and the environment, so `install.sh` fetches `install.py` from the same revision it came from:
@@ -88,7 +90,7 @@ Run `--check` without `sudo`. Under `sudo` the fallback lookup uses root's home,
 
 ## GUI
 
-`gui.py` is a small GTK window that shows the installed and available version of each product and installs or updates the ones you pick:
+`gui.py` is a small GTK window that shows the installed and available version of each product and lets you install, update, uninstall, or clean up `.previous` backups:
 
 ```bash
 cd ~/antigravity-installer

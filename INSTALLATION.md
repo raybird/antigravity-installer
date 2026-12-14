@@ -47,7 +47,7 @@ The first records of this machine showed `2.0.10` for the app and `stable` for t
 - App icon: `/usr/share/icons/hicolor/512x512/apps/antigravity.png`
 - IDE icon: `/usr/share/icons/hicolor/512x512/apps/antigravity-ide.png`
 
-Previous install roots are kept as `.previous` siblings until removed by hand:
+Previous install roots are kept as `.previous` siblings until removed with `./install.py --clean-previous` (or the GUI's cleanup button), or by hand:
 
 - `/opt/antigravity.previous`
 - `/opt/antigravity-ide.previous`

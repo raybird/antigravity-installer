@@ -246,6 +246,12 @@ In `v1.2.0`, `install.py` added opt-in, flushed progress events through `--progr
 
 The final Logo uses one blue-violet Antigravity-inspired silhouette with an upward arrow formed by negative space on a light tile. It replaces the earlier purple arrow and the intermediate compositions with separate corner marks. The SVG was checked at 32px, 64px, and 512px and remains optional for installations without the asset. In `v1.2.1`, the README began referencing that same SVG directly.
 
+## Manager Self-Update, Uninstall, and Backup Cleanup (2026-11-16 – 2026-12-14)
+
+In `v1.3.0` (2026-11-16), `install.py` added `MANAGER_VERSION` tracking and `--update-manager`, allowing Antigravity Manager to detect newer upstream releases and update its installed copy with one click (followed by an in-app restart).
+
+In `v1.4.0` (2026-12-14), `install.py` added `--clean-previous`, `--uninstall`, and `--uninstall-gui` so users no longer have to delete `.previous` backup directories or installed files by hand. Both operations work offline without fetching the download page, refresh desktop/icon caches when entries are removed, and never touch user data under `~/.config`, `~/.cache`, `~/.gemini`, or `~/.antigravity-ide`. The GUI exposes per-product uninstall buttons and a `.previous` backup cleanup button with confirmation dialogs, delegating execution to `install.py` like all other actions.
+
 ## Repository Hygiene
 
 This repo is intended to be public-safe.
