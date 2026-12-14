@@ -17,7 +17,7 @@ import urllib.request
 from pathlib import Path
 
 
-MANAGER_VERSION = "1.4.0"
+MANAGER_VERSION = "1.4.1"
 MANAGER_REPO = os.environ.get("ANTIGRAVITY_INSTALLER_REPO", "raybird/antigravity-installer")
 MANAGER_REF = os.environ.get("ANTIGRAVITY_INSTALLER_REF", "main")
 MANAGER_BASE_URL = os.environ.get(
@@ -662,6 +662,11 @@ def check_products(products: list[str], page: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Install or update Google Antigravity on Linux x64.",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"antigravity-installer {MANAGER_VERSION}",
     )
     # choices= is not used here: with nargs="*" argparse validates the empty
     # default against it, which would forbid a GUI-only run.

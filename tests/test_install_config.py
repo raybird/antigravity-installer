@@ -485,6 +485,15 @@ class ManagerSelfUpdateTest(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "Downloaded file is not install.py"):
                 install.update_manager()
 
+    def test_cli_version_prints_manager_version_and_exits_zero(self):
+        out = io.StringIO()
+        with patch.object(install.sys, "argv", ["install.py", "--version"]), \
+             contextlib.redirect_stdout(out):
+            with self.assertRaises(SystemExit) as raised:
+                install.main()
+        self.assertEqual(raised.exception.code, 0)
+        self.assertEqual(out.getvalue().strip(), f"antigravity-installer {install.MANAGER_VERSION}")
+
     def test_cli_update_manager_skips_download_page(self):
         with patch.object(install.sys, "argv", ["install.py", "--update-manager"]), \
              patch.object(install.os, "uname", return_value=SimpleNamespace(machine="x86_64")), \

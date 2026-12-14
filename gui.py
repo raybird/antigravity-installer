@@ -242,9 +242,17 @@ class ManagerWindow(Gtk.Window):
     def build_header(self):
         header = Gtk.HeaderBar()
         header.set_title("Antigravity Manager")
-        header.set_subtitle("Linux x86_64 · 版本管理")
+        header.set_subtitle(f"v{install.MANAGER_VERSION} · Linux x86_64")
         header.set_show_close_button(True)
         self.set_titlebar(header)
+
+        self.about_button = Gtk.Button.new_from_icon_name(
+            "help-about-symbolic",
+            Gtk.IconSize.BUTTON,
+        )
+        self.about_button.set_tooltip_text("關於 Antigravity Manager")
+        self.about_button.connect("clicked", lambda _button: self.show_about_dialog())
+        header.pack_end(self.about_button)
 
         self.refresh_button = Gtk.Button.new_from_icon_name(
             "view-refresh-symbolic",
@@ -253,6 +261,27 @@ class ManagerWindow(Gtk.Window):
         self.refresh_button.set_tooltip_text("重新檢查官方版本")
         self.refresh_button.connect("clicked", lambda _button: self.refresh())
         header.pack_end(self.refresh_button)
+
+    def show_about_dialog(self):
+        dialog = Gtk.AboutDialog(transient_for=self, modal=True)
+        dialog.set_program_name("Antigravity Manager")
+        dialog.set_version(f"v{install.MANAGER_VERSION}")
+        dialog.set_comments("管理 Google Antigravity 與 Antigravity IDE 的 Linux 安裝、更新、移除與舊版備份清理。")
+        dialog.set_website(f"https://github.com/{install.MANAGER_REPO}")
+        dialog.set_website_label(f"github.com/{install.MANAGER_REPO}")
+        icon_file = HERE / "antigravity-manager.svg"
+        if icon_file.exists():
+            try:
+                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(
+                    str(icon_file), 64, 64, True,
+                )
+                dialog.set_logo(pixbuf)
+            except GLib.Error:
+                dialog.set_logo_icon_name("antigravity-manager")
+        else:
+            dialog.set_logo_icon_name("antigravity-manager")
+        dialog.run()
+        dialog.destroy()
 
     def build_body(self):
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
