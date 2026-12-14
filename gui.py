@@ -182,6 +182,16 @@ def manager_update_command(system_mode):
     return _installer_command(["--update-manager"], system_mode)
 
 
+def uninstall_command(products, system_mode):
+    """Build the argv that uninstalls the given products."""
+    return _installer_command(["--uninstall", *products], system_mode)
+
+
+def clean_previous_command(products, system_mode):
+    """Build the argv that cleans .previous backups for the given products."""
+    return _installer_command(["--clean-previous", *products], system_mode)
+
+
 class ManagerWindow(Gtk.Window):
     def __init__(self):
         super().__init__(title="Antigravity Manager")
@@ -361,6 +371,11 @@ class ManagerWindow(Gtk.Window):
         self.all_button.get_style_context().add_class("suggested-action")
         self.all_button.connect("clicked", self.on_install_clicked, list(PRODUCT_ORDER))
         action_row.pack_end(self.all_button, False, False, 0)
+
+        self.clean_button = Gtk.Button(label="清理舊版備份")
+        self.clean_button.set_tooltip_text("刪除更新後保留的 .previous 舊版目錄以釋放空間")
+        self.clean_button.connect("clicked", self.on_clean_previous_clicked)
+        action_row.pack_end(self.clean_button, False, False, 0)
         outer.pack_start(action_row, False, False, 0)
 
         status_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
@@ -443,6 +458,9 @@ class ManagerWindow(Gtk.Window):
         action = Gtk.Button(label="更新")
         action.connect("clicked", self.on_install_clicked, [product])
         footer.pack_end(action, False, False, 0)
+        uninstall = Gtk.Button(label="移除")
+        uninstall.connect("clicked", self.on_uninstall_clicked, [product])
+        footer.pack_end(uninstall, False, False, 0)
         content.pack_start(footer, False, False, 0)
 
         self.rows[product] = {
@@ -453,6 +471,7 @@ class ManagerWindow(Gtk.Window):
             "status_icon": status_icon,
             "status": status,
             "action": action,
+            "uninstall": uninstall,
         }
         self.set_row_state(product, "checking")
         return frame
@@ -628,8 +647,16 @@ class ManagerWindow(Gtk.Window):
             if self.results.get(product, {}).get("state") in INSTALLABLE_STATES
         ]
 
+    def previous_products(self):
+        return [
+            product
+            for product in PRODUCT_ORDER
+            if install.previous_root_for_mode(product, self.system_mode).exists()
+        ]
+
     def update_action_controls(self):
         actionable = set(self.actionable_products())
+        previous = self.previous_products()
         if not self.check_ready:
             self.all_button.set_label("等待檢查")
         elif not actionable:
@@ -637,12 +664,21 @@ class ManagerWindow(Gtk.Window):
         else:
             self.all_button.set_label(f"安裝／更新 {len(actionable)} 個項目")
         self.all_button.set_sensitive(bool(actionable) and not self.busy)
+        if hasattr(self, "clean_button"):
+            self.clean_button.set_label(
+                f"清理舊版備份（{len(previous)}）" if previous else "無舊版備份"
+            )
+            self.clean_button.set_sensitive(bool(previous) and not self.busy)
         if hasattr(self, "manager_update_button"):
             self.manager_update_button.set_sensitive(not self.busy)
         for product, row in self.rows.items():
             row["action"].set_sensitive(
                 product in actionable and not self.busy
             )
+            installed_at_target = bool(
+                self.check_ready and self.results.get(product, {}).get("target")
+            )
+            row["uninstall"].set_sensitive(installed_at_target and not self.busy)
 
     def set_busy(self, busy, message=""):
         self.busy = busy
@@ -723,6 +759,8 @@ class ManagerWindow(Gtk.Window):
                     "extract": "正在解壓縮…",
                     "copy": "正在寫入安裝檔案…",
                     "configure": "正在設定啟動器與圖示…",
+                    "uninstall": "正在移除…",
+                    "clean": "正在清理舊版備份…",
                     "done": "此項目已完成，正在準備下一步…",
                 }[phase]
                 self.show_progress(f"{name} · {label}")
@@ -817,23 +855,26 @@ class ManagerWindow(Gtk.Window):
 
     # -- install ---------------------------------------------------------
 
-    def confirm_system_action(self, heading, secondary):
-        if not self.system_mode:
-            return True
+    def confirm_dialog(self, title, heading, secondary, confirm_label="繼續"):
         dialog = Gtk.MessageDialog(
             transient_for=self,
             modal=True,
             message_type=Gtk.MessageType.QUESTION,
             buttons=Gtk.ButtonsType.NONE,
         )
-        dialog.set_title("確認系統安裝")
+        dialog.set_title(title)
         dialog.set_markup(heading)
         dialog.format_secondary_text(secondary)
         dialog.add_button("取消", Gtk.ResponseType.CANCEL)
-        dialog.add_button("繼續", Gtk.ResponseType.OK)
+        dialog.add_button(confirm_label, Gtk.ResponseType.OK)
         response = dialog.run()
         dialog.destroy()
         return response == Gtk.ResponseType.OK
+
+    def confirm_system_action(self, heading, secondary):
+        if not self.system_mode:
+            return True
+        return self.confirm_dialog("確認系統安裝", heading, secondary)
 
     def confirm_system_install(self, products):
         names = "、".join(install.PRODUCTS[product]["name"] for product in products)
@@ -841,6 +882,67 @@ class ManagerWindow(Gtk.Window):
             f"要將 {names} 安裝到系統範圍嗎？",
             "接下來會出現系統管理員授權視窗，安裝位置為 /opt。",
         )
+
+    def on_uninstall_clicked(self, _button, products):
+        if self.busy:
+            return
+        targets = [
+            product
+            for product in products
+            if self.results.get(product, {}).get("target")
+        ]
+        if not targets:
+            self.status_bar.set_text("目標位置未安裝該項目")
+            return
+        names = "、".join(install.PRODUCTS[product]["name"] for product in targets)
+        auth_note = "接下來會出現系統管理員授權視窗。" if self.system_mode else ""
+        if not self.confirm_dialog(
+            "確認移除",
+            f"要從{self.target_label()}移除 {names} 嗎？",
+            f"此操作只會移除程式本體、啟動器與 .previous 舊版備份，不會刪除個人設定與對話資料。{auth_note}",
+            confirm_label="移除",
+        ):
+            self.status_bar.set_text("已取消移除")
+            return
+
+        command = uninstall_command(targets, self.system_mode)
+        self.active_install_kind = "uninstall"
+        self.append_log(f"\n開始移除：{names}\n$ {shlex.join(command)}\n")
+        self.set_busy(True, f"正在移除 {names}，請稍候…")
+        self.install_progress_active = True
+        self.stop_progress_pulse()
+        self.show_progress("等待系統授權…" if self.system_mode else "正在準備移除…")
+        self.run_in_thread(lambda: self._install_worker(command))
+
+    def on_clean_previous_clicked(self, _button):
+        if self.busy:
+            return
+        targets = self.previous_products()
+        if not targets:
+            self.status_bar.set_text("目前沒有可清理的舊版備份")
+            return
+        paths = "\n".join(
+            str(install.previous_root_for_mode(product, self.system_mode))
+            for product in targets
+        )
+        auth_note = "\n接下來會出現系統管理員授權視窗。" if self.system_mode else ""
+        if not self.confirm_dialog(
+            "確認清理舊版備份",
+            f"要刪除 {len(targets)} 個舊版備份目錄嗎？",
+            f"將刪除以下目錄：\n{paths}{auth_note}",
+            confirm_label="清理",
+        ):
+            self.status_bar.set_text("已取消清理舊版備份")
+            return
+
+        command = clean_previous_command(targets, self.system_mode)
+        self.active_install_kind = "clean"
+        self.append_log(f"\n開始清理舊版備份\n$ {shlex.join(command)}\n")
+        self.set_busy(True, "正在清理舊版備份，請稍候…")
+        self.install_progress_active = True
+        self.stop_progress_pulse()
+        self.show_progress("等待系統授權…" if self.system_mode else "正在清理舊版備份…")
+        self.run_in_thread(lambda: self._install_worker(command))
 
     def restart_manager(self):
         self.stop_progress_pulse()
@@ -919,19 +1021,32 @@ class ManagerWindow(Gtk.Window):
             if kind == "manager":
                 self.manager_updated_pending_restart = True
                 self.append_log("Antigravity Manager 已更新，請重新啟動管理器以套用新版。\n")
+                progress_msg = "更新完成，正在重新檢查版本…"
+            elif kind == "uninstall":
+                self.append_log("移除完成，正在重新檢查版本…\n")
+                progress_msg = "移除完成，正在重新檢查版本…"
+            elif kind == "clean":
+                self.append_log("舊版備份清理完成，正在重新檢查版本…\n")
+                progress_msg = "清理完成，正在重新檢查版本…"
             else:
                 self.append_log("安裝完成，正在重新檢查版本…\n")
-            self.show_progress("安裝完成，正在重新檢查版本…")
+                progress_msg = "安裝完成，正在重新檢查版本…"
+            self.show_progress(progress_msg)
             # Hand off from installation to refresh(), which ignores busy requests.
             self.set_busy(False)
             self.refresh()
             return
+        action_label = {
+            "manager": "更新管理器",
+            "uninstall": "移除",
+            "clean": "清理舊版備份",
+        }.get(kind, "安裝")
         if returncode == 126:
-            message = "已取消授權，未進行安裝"
+            message = f"已取消授權，未進行{action_label}"
         elif returncode == 127 and error:
             message = f"找不到安裝程式：{error}"
         else:
-            message = f"安裝失敗（結束碼 {returncode}）"
+            message = f"{action_label}失敗（結束碼 {returncode}）"
         self.append_log(message + "\n")
         self.show_progress(message, 0)
         self.install_progress_active = False

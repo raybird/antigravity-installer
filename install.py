@@ -17,7 +17,7 @@ import urllib.request
 from pathlib import Path
 
 
-MANAGER_VERSION = "1.3.0"
+MANAGER_VERSION = "1.4.0"
 MANAGER_REPO = os.environ.get("ANTIGRAVITY_INSTALLER_REPO", "raybird/antigravity-installer")
 MANAGER_REF = os.environ.get("ANTIGRAVITY_INSTALLER_REF", "main")
 MANAGER_BASE_URL = os.environ.get(
@@ -197,6 +197,90 @@ def safe_replace(src: Path, dest: Path) -> None:
     if dest.exists():
         dest.rename(previous)
     src.rename(dest)
+
+
+def previous_root(product: str) -> Path:
+    """Return the .previous backup directory for a product in the current mode."""
+    return PRODUCTS[product]["install_root"].with_suffix(".previous")
+
+
+def previous_root_for_mode(product: str, system_mode: bool) -> Path:
+    """Return the .previous backup directory for a product in an explicit mode."""
+    return install_root_for_mode(product, system_mode).with_suffix(".previous")
+
+
+def remove_path(path: Path) -> bool:
+    """Remove a file, symlink, or directory tree if present. Returns True if removed."""
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+        return True
+    if path.is_dir():
+        shutil.rmtree(path)
+        return True
+    return False
+
+
+def clean_previous(products: list[str], progress: bool = False) -> bool:
+    """Remove .previous backup directories for the selected products."""
+    targets = products or list(PRODUCTS)
+    removed_any = False
+    for product in targets:
+        cfg = PRODUCTS[product]
+        backup = previous_root(product)
+        emit_progress(progress, product, "clean")
+        if remove_path(backup):
+            print(f"Removed previous {cfg['name']} backup at {backup}")
+            removed_any = True
+        else:
+            print(f"No previous {cfg['name']} backup at {backup}")
+        emit_progress(progress, product, "done")
+    return removed_any
+
+
+def uninstall_product(product: str, progress: bool = False) -> bool:
+    """Remove all files installed by this installer for one product.
+
+    User data under ~/.config, ~/.cache, ~/.gemini, or ~/.antigravity-ide is
+    never touched.
+    """
+    cfg = PRODUCTS[product]
+    root = cfg["install_root"]
+    emit_progress(progress, product, "uninstall")
+    paths = [
+        root,
+        root.with_suffix(".previous"),
+        root.with_suffix(".new"),
+        cfg["command"],
+        cfg["desktop"],
+        cfg["icon"],
+    ]
+    if product == "app":
+        paths.append(LEGACY_APP_RESTART_COMMAND)
+    removed_any = False
+    for path in paths:
+        if remove_path(path):
+            removed_any = True
+    if removed_any:
+        print(f"Uninstalled {cfg['name']} from {root}")
+    else:
+        print(f"{cfg['name']} is not installed at {root}")
+    emit_progress(progress, product, "done")
+    return removed_any
+
+
+def uninstall_gui(progress: bool = False) -> bool:
+    """Remove the Antigravity Manager GUI files, launcher, desktop entry, and icon."""
+    emit_progress(progress, "manager", "uninstall")
+    removed_any = False
+    for path in (GUI_DATA, GUI_COMMAND, GUI_DESKTOP, GUI_ICON):
+        if remove_path(path):
+            removed_any = True
+    if removed_any:
+        print(f"Uninstalled Antigravity Manager from {GUI_DATA}")
+    else:
+        print(f"Antigravity Manager is not installed at {GUI_DATA}")
+    emit_progress(progress, "manager", "done")
+    return removed_any
 
 
 def remove_legacy_restart_helper(path: Path) -> None:
@@ -599,6 +683,11 @@ def main() -> None:
         help="download and install the latest Antigravity Manager GUI from GitHub",
     )
     parser.add_argument(
+        "--uninstall-gui",
+        action="store_true",
+        help="remove the installed Antigravity Manager GUI, launcher, and desktop entry",
+    )
+    parser.add_argument(
         "--progress-json", action="store_true",
         help="emit machine-readable progress events alongside installer output",
     )
@@ -615,6 +704,16 @@ def main() -> None:
         help="reinstall even when the installed version already matches the "
         "available version, for repairing a damaged install",
     )
+    mode.add_argument(
+        "--uninstall",
+        action="store_true",
+        help="remove the specified products without deleting user data",
+    )
+    mode.add_argument(
+        "--clean-previous",
+        action="store_true",
+        help="remove .previous backup directories left behind after updates",
+    )
     args = parser.parse_args()
 
     unknown = [product for product in args.products if product not in PRODUCTS]
@@ -623,10 +722,39 @@ def main() -> None:
             f"invalid product: {', '.join(unknown)} "
             f"(choose from {', '.join(sorted(PRODUCTS))})"
         )
-    if not args.products and not args.install_gui and not args.update_manager:
-        parser.error("name at least one product, or pass --install-gui or --update-manager")
+    if (
+        not args.products
+        and not args.install_gui
+        and not args.update_manager
+        and not args.uninstall_gui
+        and not args.clean_previous
+    ):
+        parser.error(
+            "name at least one product, or pass --install-gui, --update-manager, "
+            "--uninstall-gui, or --clean-previous"
+        )
+    if args.uninstall and not args.products and not args.uninstall_gui:
+        parser.error("--uninstall requires at least one product or --uninstall-gui")
+    if args.uninstall_gui and args.products and not args.uninstall:
+        parser.error("pass --uninstall to remove products alongside --uninstall-gui")
+    if args.uninstall_gui and (args.install_gui or args.update_manager or args.check or args.force or args.clean_previous):
+        parser.error("--uninstall-gui cannot be combined with install, check, or clean-previous flags")
+    if (args.uninstall or args.clean_previous) and (args.install_gui or args.update_manager):
+        parser.error("--uninstall and --clean-previous cannot be combined with --install-gui or --update-manager")
     if args.check and (args.install_gui or args.update_manager):
         parser.error("--install-gui and --update-manager cannot be combined with --check")
+
+    if args.clean_previous:
+        clean_previous(args.products, progress=args.progress_json)
+        return
+
+    if args.uninstall or args.uninstall_gui:
+        removed = [uninstall_product(product, progress=args.progress_json) for product in args.products]
+        if args.uninstall_gui:
+            removed.append(uninstall_gui(progress=args.progress_json))
+        if any(removed):
+            refresh_desktop_caches()
+        return
 
     if os.uname().machine not in {"x86_64", "amd64"}:
         raise SystemExit(f"Unsupported architecture for this installer: {os.uname().machine}")
@@ -650,6 +778,10 @@ def main() -> None:
     if not any(installed):
         return
 
+    refresh_desktop_caches()
+
+
+def refresh_desktop_caches() -> None:
     if shutil.which("update-desktop-database"):
         subprocess.run(["update-desktop-database", str(APPS)], check=False)
     # Only refresh a directory that is a real icon theme root. Forcing a cache

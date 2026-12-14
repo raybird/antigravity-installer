@@ -74,7 +74,7 @@ class ProgressDisplayTest(unittest.TestCase):
         self.window.show_progress.assert_called_once_with("Antigravity IDE · 正在下載 · 1.0 MiB")
 
     def test_install_stages_use_indeterminate_progress(self):
-        for phase in ("extract", "copy", "configure", "done"):
+        for phase in ("extract", "copy", "configure", "uninstall", "clean", "done"):
             with self.subTest(phase=phase):
                 self.send(dict(product="app", phase=phase))
                 self.assertEqual(len(self.window.show_progress.call_args.args), 1)
@@ -132,6 +132,29 @@ class ManagerSelfUpdateGuiTest(unittest.TestCase):
         self.assertTrue(window.manager_updated_pending_restart)
         self.assertEqual(window.active_install_kind, "products")
         window.run_in_thread.assert_called_once_with(window._check_worker)
+
+    def test_uninstall_and_clean_completion_messages_and_refresh(self):
+        for kind, expected in (("uninstall", "移除完成"), ("clean", "清理完成")):
+            with self.subTest(kind=kind):
+                window = SimpleNamespace(
+                    busy=True,
+                    active_install_kind=kind,
+                    append_log=Mock(),
+                    show_progress=Mock(),
+                    set_row_state=Mock(),
+                    update_summary=Mock(),
+                    run_in_thread=Mock(),
+                    _check_worker=Mock(),
+                    rows={product: {field: Mock() for field in ("installed", "latest", "path")}
+                          for product in ("app", "ide")},
+                )
+                window.set_busy = lambda busy, message="": setattr(window, "busy", busy)
+                window.refresh = lambda: self.methods["refresh"](window)
+
+                self.methods["_install_done"](window, 0, "")
+
+                self.assertIn(expected, window.show_progress.call_args.args[0])
+                window.run_in_thread.assert_called_once_with(window._check_worker)
 
     def test_banner_shows_update_available_then_restart_after_update(self):
         window = SimpleNamespace(

@@ -73,7 +73,7 @@ curl -fsSL $BOOTSTRAP | sudo sh -s -- --force ide   # repair a damaged install
 `main` moves whenever this repo changes, so the one-line install runs whatever it holds at that moment. To run a fixed revision instead, pin the ref in both the URL and the environment, so `install.sh` fetches `install.py` from the same revision it came from:
 
 ```bash
-REF=v1.3.0   # any tag or commit SHA in this repo
+REF=v1.4.0   # any tag or commit SHA in this repo
 curl -fsSL https://raw.githubusercontent.com/raybird/antigravity-installer/$REF/install.sh \
   | sudo env ANTIGRAVITY_INSTALLER_REF=$REF sh
 ```
@@ -273,17 +273,17 @@ When replacing an existing install, the previous install root is moved to a `.pr
 - `/opt/antigravity.previous`
 - `/opt/antigravity-ide.previous`
 
-After confirming the new version works, remove old install roots if desired:
+After confirming the new version works, remove old install roots with `--clean-previous` (or the **清理舊版備份** button in the GUI):
 
 ```bash
-sudo rm -rf /opt/antigravity.previous /opt/antigravity-ide.previous
-```
+# Clean all .previous directories (system-wide)
+sudo env ANTIGRAVITY_INSTALL_MODE=system ./install.py --clean-previous
 
-For a single-product update, remove only the matching old root:
+# Clean only one product's .previous directory
+sudo env ANTIGRAVITY_INSTALL_MODE=system ./install.py --clean-previous ide
 
-```bash
-sudo rm -rf /opt/antigravity.previous
-sudo rm -rf /opt/antigravity-ide.previous
+# User-local install (no sudo)
+./install.py --clean-previous
 ```
 
 ## Repairing an Install
@@ -383,7 +383,25 @@ Avoid `purge` unless you have reviewed what package-owned config files it would 
 
 ## Uninstall
 
-System-wide uninstall of files created by this installer:
+Use `--uninstall` (and optionally `--uninstall-gui`) to remove files created by this installer, or click **移除** on a product card in the GUI:
+
+```bash
+# Remove both products and the GUI (system-wide)
+sudo env ANTIGRAVITY_INSTALL_MODE=system ./install.py --uninstall ide app --uninstall-gui
+
+# Remove only one product (system-wide)
+sudo env ANTIGRAVITY_INSTALL_MODE=system ./install.py --uninstall ide
+
+# Remove only the GUI (system-wide)
+sudo env ANTIGRAVITY_INSTALL_MODE=system ./install.py --uninstall-gui
+
+# User-local install (no sudo)
+./install.py --uninstall ide app --uninstall-gui
+```
+
+Removing a product also removes its `.previous` backup directory, wrapper command, desktop entry, and icon, and refreshes desktop caches. It does not remove user data under `~/.config`, `~/.cache`, `~/.gemini`, or `~/.antigravity-ide`.
+
+If you no longer have a clone, you can also run the same flags through `install.sh` or remove the paths manually:
 
 ```bash
 sudo rm -rf /opt/antigravity /opt/antigravity.previous \
@@ -403,5 +421,3 @@ sudo rm -rf /usr/local/share/antigravity-installer \
   /usr/share/applications/antigravity-manager.desktop \
   /usr/share/icons/hicolor/scalable/apps/antigravity-manager.svg
 ```
-
-This does not remove user data under `~/.config`, `~/.cache`, `~/.gemini`, or `~/.antigravity-ide`.

@@ -497,5 +497,128 @@ class ManagerSelfUpdateTest(unittest.TestCase):
         update_mock.assert_called_once_with(progress=False)
 
 
+class CleanPreviousAndUninstallTest(unittest.TestCase):
+    @contextlib.contextmanager
+    def product_layout(self, product):
+        with TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            root = tmp / "opt" / install.PRODUCTS[product]["install_root"].name
+            previous = root.with_suffix(".previous")
+            staged = root.with_suffix(".new")
+            command = tmp / "bin" / install.PRODUCTS[product]["command"].name
+            desktop = tmp / "applications" / install.PRODUCTS[product]["desktop"].name
+            icon = tmp / "icons" / install.PRODUCTS[product]["icon"].name
+            legacy_restart = tmp / "bin" / "antigravity-restart"
+            user_data = tmp / "user-config"
+            for directory in (root, previous, staged, user_data):
+                directory.mkdir(parents=True)
+                (directory / "file").write_text("data")
+            for file_path in (command, desktop, icon, legacy_restart):
+                file_path.parent.mkdir(parents=True, exist_ok=True)
+                file_path.write_text("content")
+            overrides = {
+                "install_root": root,
+                "command": command,
+                "desktop": desktop,
+                "icon": icon,
+            }
+            with patch.dict(install.PRODUCTS[product], overrides), \
+                 patch.object(install, "LEGACY_APP_RESTART_COMMAND", legacy_restart), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                yield {
+                    "root": root,
+                    "previous": previous,
+                    "staged": staged,
+                    "command": command,
+                    "desktop": desktop,
+                    "icon": icon,
+                    "legacy_restart": legacy_restart,
+                    "user_data": user_data,
+                }
+
+    def test_clean_previous_removes_only_backup_directory(self):
+        with self.product_layout("ide") as paths:
+            self.assertTrue(install.clean_previous(["ide"]))
+            self.assertFalse(paths["previous"].exists())
+            self.assertTrue(paths["root"].exists())
+            self.assertTrue(paths["command"].exists())
+            self.assertFalse(install.clean_previous(["ide"]))
+
+    def test_clean_previous_without_products_cleans_all(self):
+        with self.product_layout("app") as app_paths, self.product_layout("ide") as ide_paths:
+            self.assertTrue(install.clean_previous([]))
+            self.assertFalse(app_paths["previous"].exists())
+            self.assertFalse(ide_paths["previous"].exists())
+            self.assertTrue(app_paths["root"].exists())
+            self.assertTrue(ide_paths["root"].exists())
+
+    def test_uninstall_product_removes_installed_files_and_keeps_user_data(self):
+        with self.product_layout("app") as paths:
+            self.assertTrue(install.uninstall_product("app"))
+            for key in ("root", "previous", "staged", "command", "desktop", "icon", "legacy_restart"):
+                self.assertFalse(paths[key].exists(), key)
+            self.assertTrue(paths["user_data"].exists())
+            self.assertFalse(install.uninstall_product("app"))
+
+    def test_uninstall_gui_removes_manager_files(self):
+        with TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            gui_data = tmp / "share" / "antigravity-installer"
+            gui_cmd = tmp / "bin" / "antigravity-manager"
+            gui_desktop = tmp / "applications" / "antigravity-manager.desktop"
+            gui_icon = tmp / "icons" / "scalable" / "apps" / install.GUI_ICON_FILE
+            gui_data.mkdir(parents=True)
+            (gui_data / "gui.py").write_text("#!/usr/bin/env python3\n")
+            for path in (gui_cmd, gui_desktop, gui_icon):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("x")
+            with patch.object(install, "GUI_DATA", gui_data), \
+                 patch.object(install, "GUI_COMMAND", gui_cmd), \
+                 patch.object(install, "GUI_DESKTOP", gui_desktop), \
+                 patch.object(install, "GUI_ICON", gui_icon), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                self.assertTrue(install.uninstall_gui())
+                for path in (gui_data, gui_cmd, gui_desktop, gui_icon):
+                    self.assertFalse(path.exists())
+                self.assertFalse(install.uninstall_gui())
+
+    def test_cli_clean_previous_skips_download_page(self):
+        with patch.object(install.sys, "argv", ["install.py", "--clean-previous"]), \
+             patch.object(install, "fetch_text") as fetch_mock, \
+             patch.object(install, "clean_previous", return_value=True) as clean_mock:
+            install.main()
+
+        fetch_mock.assert_not_called()
+        clean_mock.assert_called_once_with([], progress=False)
+
+    def test_cli_uninstall_skips_download_page_and_refreshes_caches(self):
+        with patch.object(install.sys, "argv", ["install.py", "--uninstall", "ide", "--uninstall-gui"]), \
+             patch.object(install, "fetch_text") as fetch_mock, \
+             patch.object(install, "uninstall_product", return_value=True) as prod_mock, \
+             patch.object(install, "uninstall_gui", return_value=True) as gui_mock, \
+             patch.object(install, "refresh_desktop_caches") as cache_mock:
+            install.main()
+
+        fetch_mock.assert_not_called()
+        prod_mock.assert_called_once_with("ide", progress=False)
+        gui_mock.assert_called_once_with(progress=False)
+        cache_mock.assert_called_once_with()
+
+    def test_cli_uninstall_rejects_ambiguous_or_conflicting_flags(self):
+        invalid_invocations = [
+            ["install.py", "--uninstall"],
+            ["install.py", "ide", "--uninstall-gui"],
+            ["install.py", "--uninstall", "ide", "--install-gui"],
+            ["install.py", "--clean-previous", "--uninstall-gui"],
+        ]
+        for argv in invalid_invocations:
+            with self.subTest(argv=argv):
+                with patch.object(install.sys, "argv", argv), \
+                     contextlib.redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit) as raised:
+                        install.main()
+                self.assertEqual(raised.exception.code, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
