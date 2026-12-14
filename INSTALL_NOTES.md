@@ -252,6 +252,8 @@ In `v1.3.0` (2026-11-16), `install.py` added `MANAGER_VERSION` tracking and `--u
 
 In `v1.4.0` (2026-12-14), `install.py` added `--clean-previous`, `--uninstall`, and `--uninstall-gui` so users no longer have to delete `.previous` backup directories or installed files by hand. Both operations work offline without fetching the download page, refresh desktop/icon caches when entries are removed, and never touch user data under `~/.config`, `~/.cache`, `~/.gemini`, or `~/.antigravity-ide`. The GUI exposes per-product uninstall buttons and a `.previous` backup cleanup button with confirmation dialogs, delegating execution to `install.py` like all other actions.
 
+In `v1.4.1` and `v1.5.0` (2026-12-14), `install.py` gained `--version`, and `gui.py` added version display in the header bar, an About dialog, and built-in Traditional Chinese (`zh-TW`) and English (`en`) localization with live switching and preference persistence under `~/.config/antigravity-manager/config.json`.
+
 ## Repository Hygiene
 
 This repo is intended to be public-safe.

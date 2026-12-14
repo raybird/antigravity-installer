@@ -1,25 +1,54 @@
 """Exercise GUI state transitions without requiring GTK or a display."""
 import ast
 import json
+import os
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import install
 
+
+def gui_i18n():
+    """Load the pure-Python i18n constants and helpers from gui.py without GTK."""
+    source = Path(__file__).resolve().parents[1] / "gui.py"
+    tree = ast.parse(source.read_text())
+    wanted_assigns = {"SUPPORTED_LANGUAGES", "LANGUAGE_LABELS", "CONFIG_PATH", "TRANSLATIONS"}
+    wanted_funcs = {
+        "normalize_language",
+        "detect_system_language",
+        "load_language_preference",
+        "save_language_preference",
+        "translate",
+    }
+    nodes = []
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id in wanted_assigns for t in node.targets
+        ):
+            nodes.append(node)
+        elif isinstance(node, ast.FunctionDef) and node.name in wanted_funcs:
+            nodes.append(node)
+    namespace = {"os": os, "json": json, "Path": Path}
+    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(source), "exec"), namespace)
+    return namespace
+
+
 def manager_methods():
     source = Path(__file__).resolve().parents[1] / "gui.py"
     tree = ast.parse(source.read_text())
+    i18n = gui_i18n()
     window = next(node for node in tree.body
                   if isinstance(node, ast.ClassDef) and node.name == "ManagerWindow")
     methods = [node for node in window.body
                if isinstance(node, ast.FunctionDef)
-               and node.name in {"refresh", "_check_done", "update_manager_banner",
+               and node.name in {"tr", "refresh", "_check_done", "update_manager_banner",
                                  "_install_done", "handle_install_output",
                                  "show_progress", "pulse_progress", "stop_progress_pulse"}]
     namespace = {"PRODUCT_ORDER": ["app", "ide"], "install": install, "json": json,
-                 "GLib": Mock()}
+                 "GLib": Mock(), "translate": i18n["translate"]}
     exec(compile(ast.Module(body=methods, type_ignores=[]), str(source), "exec"), namespace)
     return namespace
 
@@ -43,6 +72,7 @@ class InstallCompletionTest(unittest.TestCase):
             window.busy = busy
 
         window.set_busy = set_busy
+        window.tr = lambda key, **kw: methods["tr"](window, key, **kw)
         window.refresh = lambda: methods["refresh"](window)
         methods["_install_done"](window, 0, "")
 
@@ -54,7 +84,8 @@ class InstallCompletionTest(unittest.TestCase):
 class ProgressDisplayTest(unittest.TestCase):
     def setUp(self):
         self.methods = manager_methods()
-        self.window = SimpleNamespace(show_progress=Mock(), append_log=Mock())
+        self.window = SimpleNamespace(lang="zh-TW", show_progress=Mock(), append_log=Mock())
+        self.window.tr = lambda key, **kw: self.methods["tr"](self.window, key, **kw)
 
     def send(self, event):
         self.methods["handle_install_output"](
@@ -125,6 +156,7 @@ class ManagerSelfUpdateGuiTest(unittest.TestCase):
                   for product in ("app", "ide")},
         )
         window.set_busy = lambda busy, message="": setattr(window, "busy", busy)
+        window.tr = lambda key, **kw: self.methods["tr"](window, key, **kw)
         window.refresh = lambda: self.methods["refresh"](window)
 
         self.methods["_install_done"](window, 0, "")
@@ -149,6 +181,7 @@ class ManagerSelfUpdateGuiTest(unittest.TestCase):
                           for product in ("app", "ide")},
                 )
                 window.set_busy = lambda busy, message="": setattr(window, "busy", busy)
+                window.tr = lambda key, **kw: self.methods["tr"](window, key, **kw)
                 window.refresh = lambda: self.methods["refresh"](window)
 
                 self.methods["_install_done"](window, 0, "")
@@ -168,6 +201,7 @@ class ManagerSelfUpdateGuiTest(unittest.TestCase):
             actionable_products=Mock(return_value=[]),
             set_busy=Mock(),
         )
+        window.tr = lambda key, **kw: self.methods["tr"](window, key, **kw)
         window.update_manager_banner = lambda: self.methods["update_manager_banner"](window)
 
         self.methods["_check_done"](
@@ -179,6 +213,53 @@ class ManagerSelfUpdateGuiTest(unittest.TestCase):
         window.manager_updated_pending_restart = True
         self.methods["update_manager_banner"](window)
         window.manager_update_button.set_label.assert_called_with("重新啟動管理器")
+
+
+class I18nTest(unittest.TestCase):
+    def setUp(self):
+        self.i18n = gui_i18n()
+
+    def test_translation_tables_have_matching_keys(self):
+        translations = self.i18n["TRANSLATIONS"]
+        self.assertEqual(set(translations["zh-TW"].keys()), set(translations["en"].keys()))
+
+    def test_normalize_and_detect_system_language(self):
+        norm = self.i18n["normalize_language"]
+        detect = self.i18n["detect_system_language"]
+        self.assertEqual(norm("zh_TW.UTF-8"), "zh-TW")
+        self.assertEqual(norm("zh-Hant"), "zh-TW")
+        self.assertEqual(norm("zh_HK"), "zh-TW")
+        self.assertEqual(norm("en_US.UTF-8"), "en")
+        self.assertEqual(norm("C"), "en")
+        self.assertIsNone(norm(""))
+        self.assertEqual(detect({"LANG": "zh_TW.UTF-8"}), "zh-TW")
+        self.assertEqual(detect({"LANG": "en_US.UTF-8"}), "en")
+        self.assertEqual(detect({"LANG": "zh_TW.UTF-8", "ANTIGRAVITY_LANG": "en"}), "en")
+        self.assertEqual(detect({}), "en")
+
+    def test_load_and_save_language_preference(self):
+        load_pref = self.i18n["load_language_preference"]
+        save_pref = self.i18n["save_language_preference"]
+        with TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / "config.json"
+            self.assertEqual(load_pref(cfg, {"LANG": "zh_TW.UTF-8"}), "zh-TW")
+            save_pref("en", cfg)
+            self.assertEqual(load_pref(cfg, {"LANG": "zh_TW.UTF-8"}), "en")
+            self.assertEqual(load_pref(cfg, {"ANTIGRAVITY_LANG": "zh-TW"}), "zh-TW")
+
+    def test_english_progress_and_banner_strings(self):
+        methods = manager_methods()
+        window = SimpleNamespace(lang="en", show_progress=Mock(), append_log=Mock())
+        window.tr = lambda key, **kw: methods["tr"](window, key, **kw)
+        methods["handle_install_output"](
+            window,
+            install.PROGRESS_PREFIX + json.dumps(
+                dict(product="app", phase="download", received=1048576, total=2097152)
+            ) + "\n",
+        )
+        text, fraction = window.show_progress.call_args.args
+        self.assertIn("Downloading 50%", text)
+        self.assertEqual(fraction, 0.5)
 
 
 if __name__ == "__main__":
