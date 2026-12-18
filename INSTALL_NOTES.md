@@ -254,6 +254,8 @@ In `v1.4.0` (2026-12-14), `install.py` added `--clean-previous`, `--uninstall`, 
 
 In `v1.4.1` and `v1.5.0` (2026-12-14), `install.py` gained `--version`, and `gui.py` added version display in the header bar, an About dialog, and built-in Traditional Chinese (`zh-TW`) and English (`en`) localization with live switching and preference persistence under `~/.config/antigravity-manager/config.json`.
 
+In `v1.5.2` (2026-12-18), the log closes the "rechecking versions…" line it writes after an install, uninstall, cleanup, or manager update with the check's result, such as `版本檢查完成：全部已是最新`. Before that, only the progress bar and status bar changed, so the log appeared to stop mid-check. The Traditional Chinese progress text after the check no longer says 安裝完成, because the same text is shown after uninstall and cleanup.
+
 ## App 2.42.0 Renamed Its Executable (2026-12-18)
 
 Updating the App from `2.40.0` to `2.42.0` failed right after the download:

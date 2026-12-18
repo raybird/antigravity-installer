@@ -17,7 +17,7 @@ import urllib.request
 from pathlib import Path
 
 
-MANAGER_VERSION = "1.5.1"
+MANAGER_VERSION = "1.5.2"
 MANAGER_REPO = os.environ.get("ANTIGRAVITY_INSTALLER_REPO", "raybird/antigravity-installer")
 MANAGER_REF = os.environ.get("ANTIGRAVITY_INSTALLER_REF", "main")
 MANAGER_BASE_URL = os.environ.get(

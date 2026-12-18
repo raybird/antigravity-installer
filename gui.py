@@ -115,8 +115,9 @@ TRANSLATIONS = {
         "status_switched_lang": "已切換介面語言：{label}",
         "status_check_failed": "檢查失敗，請檢查網路後重新檢查",
         "log_check_failed": "檢查失敗: {message}\n",
-        "progress_post_install_check_failed": "安裝已完成，但版本檢查失敗，請重新檢查",
-        "progress_post_install_done": "安裝完成，已重新檢查版本",
+        "log_check_done": "版本檢查完成：{summary}\n",
+        "progress_post_install_check_failed": "已完成，但版本檢查失敗，請重新檢查",
+        "progress_post_install_done": "完成，已重新檢查版本",
         "banner_restart": "Antigravity Manager 已更新至最新版本，重新啟動即可使用新版介面。",
         "btn_restart_manager": "重新啟動管理器",
         "banner_update_available": "發現新版 Antigravity Manager（目前 v{current} → 最新 v{latest}）",
@@ -238,6 +239,7 @@ TRANSLATIONS = {
         "status_switched_lang": "Language switched to: {label}",
         "status_check_failed": "Version check failed. Check your network and try again.",
         "log_check_failed": "Check failed: {message}\n",
+        "log_check_done": "Version check complete: {summary}\n",
         "progress_post_install_check_failed": "Completed, but version check failed. Please refresh.",
         "progress_post_install_done": "Completed; versions refreshed",
         "banner_restart": "Antigravity Manager has been updated. Restart to use the new version.",
@@ -1241,7 +1243,8 @@ class ManagerWindow(Gtk.Window):
         self.set_busy(False, self.tr("status_check_failed"))
 
     def _check_done(self, results, manager_info=None):
-        if self.install_progress_active:
+        after_action = self.install_progress_active
+        if after_action:
             self.show_progress(self.tr("progress_post_install_done"), 1)
             self.install_progress_active = False
         self.results = results
@@ -1250,12 +1253,15 @@ class ManagerWindow(Gtk.Window):
         self.update_target_view()
         self.update_manager_banner()
         actionable = self.actionable_products()
-        self.set_busy(
-            False,
+        summary = (
             self.tr("summary_all_latest")
             if not actionable
-            else self.tr("summary_actionable", count=len(actionable)),
+            else self.tr("summary_actionable", count=len(actionable))
         )
+        if after_action:
+            # The log ends with "rechecking versions…"; close that line out.
+            self.append_log(self.tr("log_check_done", summary=summary))
+        self.set_busy(False, summary)
 
     def update_manager_banner(self):
         if self.manager_updated_pending_restart:

@@ -214,6 +214,40 @@ class ManagerSelfUpdateGuiTest(unittest.TestCase):
         self.methods["update_manager_banner"](window)
         window.manager_update_button.set_label.assert_called_with("重新啟動管理器")
 
+    def check_done_window(self, after_action, actionable):
+        window = SimpleNamespace(
+            install_progress_active=after_action,
+            manager_updated_pending_restart=False,
+            manager_update_info=None,
+            manager_banner=Mock(),
+            manager_banner_label=Mock(),
+            manager_update_button=Mock(),
+            update_target_view=Mock(),
+            actionable_products=Mock(return_value=actionable),
+            set_busy=Mock(),
+            show_progress=Mock(),
+            append_log=Mock(),
+        )
+        window.tr = lambda key, **kw: self.methods["tr"](window, key, **kw)
+        window.update_manager_banner = lambda: self.methods["update_manager_banner"](window)
+        self.methods["_check_done"](window, {}, None)
+        return window
+
+    def test_check_after_an_action_logs_its_result(self):
+        window = self.check_done_window(after_action=True, actionable=[])
+        window.append_log.assert_called_once_with("版本檢查完成：全部已是最新\n")
+        window.set_busy.assert_called_once_with(False, "全部已是最新")
+        # Also shown after uninstall and cleanup, so it must not say "installed".
+        window.show_progress.assert_called_once_with("完成，已重新檢查版本", 1)
+
+        window = self.check_done_window(after_action=True, actionable=["ide"])
+        window.append_log.assert_called_once_with("版本檢查完成：1 個項目可安裝或更新\n")
+
+    def test_plain_refresh_does_not_write_to_the_log(self):
+        window = self.check_done_window(after_action=False, actionable=[])
+        window.append_log.assert_not_called()
+        window.set_busy.assert_called_once_with(False, "全部已是最新")
+
 
 class I18nTest(unittest.TestCase):
     def setUp(self):
