@@ -17,7 +17,7 @@ import urllib.request
 from pathlib import Path
 
 
-MANAGER_VERSION = "1.5.0"
+MANAGER_VERSION = "1.5.1"
 MANAGER_REPO = os.environ.get("ANTIGRAVITY_INSTALLER_REPO", "raybird/antigravity-installer")
 MANAGER_REF = os.environ.get("ANTIGRAVITY_INSTALLER_REF", "main")
 MANAGER_BASE_URL = os.environ.get(
@@ -53,7 +53,9 @@ PRODUCTS = {
         "name": "Antigravity",
         "comment": "Google Antigravity 2.0 agent platform",
         "startup_wm_class": "Antigravity",
-        "binary": "antigravity",
+        # Tried in order. 2.42.0 renamed the executable to antigravity-app;
+        # the old name stays so --force on an older pinned URL still works.
+        "binaries": ("antigravity-app", "antigravity"),
     },
     "ide": {
         "archive_name": "Antigravity-IDE.tar.gz",
@@ -68,7 +70,7 @@ PRODUCTS = {
         "name": "Antigravity IDE",
         "comment": "Google Antigravity IDE",
         "startup_wm_class": "Antigravity IDE",
-        "binary": "antigravity-ide",
+        "binaries": ("antigravity-ide",),
         "command_binary": "bin/antigravity-ide",
     },
 }
@@ -288,6 +290,18 @@ def remove_legacy_restart_helper(path: Path) -> None:
         path.unlink()
 
 
+def find_launcher(extracted: Path, cfg: dict) -> str:
+    """Return the first of the product's executable names present in the extracted tree."""
+    for name in cfg["binaries"]:
+        if (extracted / name).is_file():
+            return name
+    candidates = sorted(path.name for path in extracted.glob("antigravity*"))
+    raise SystemExit(
+        f"Launcher not found in {extracted}: expected one of {list(cfg['binaries'])}, "
+        f"found {candidates}. The archive layout may have changed."
+    )
+
+
 def install_product(product: str, page: str, force: bool = False, progress=False) -> bool:
     """Install one product. Returns False when it was already up to date."""
     cfg = PRODUCTS[product]
@@ -302,8 +316,6 @@ def install_product(product: str, page: str, force: bool = False, progress=False
         return False
     top = cfg.get("install_top", cfg["expected_top"])
     target_dir = root / top
-    binary = target_dir / cfg["binary"]
-    command_binary = target_dir / cfg.get("command_binary", cfg["binary"])
 
     print(f"Downloading {cfg['name']} {version}...")
     with tempfile.TemporaryDirectory(prefix=f"antigravity-{product}.") as tmp:
@@ -338,13 +350,11 @@ def install_product(product: str, page: str, force: bool = False, progress=False
             extracted.rename(normalized)
             extracted = normalized
 
-        launcher = extracted / cfg["binary"]
-        if not launcher.exists():
-            candidates = list(extracted.glob("antigravity*"))
-            raise SystemExit(f"Launcher not found. Candidates: {candidates}")
-        command_launcher = extracted / cfg.get("command_binary", cfg["binary"])
-        if not command_launcher.exists():
-            raise SystemExit(f"Command launcher not found: {command_launcher}")
+        launcher = find_launcher(extracted, cfg)
+        command_launcher = cfg.get("command_binary", launcher)
+        if not (extracted / command_launcher).exists():
+            raise SystemExit(f"Command launcher not found: {extracted / command_launcher}")
+        command_binary = target_dir / command_launcher
 
         emit_progress(progress, product, "copy")
         staged = root.with_suffix(".new")

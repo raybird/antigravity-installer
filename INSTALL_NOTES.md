@@ -254,6 +254,22 @@ In `v1.4.0` (2026-12-14), `install.py` added `--clean-previous`, `--uninstall`, 
 
 In `v1.4.1` and `v1.5.0` (2026-12-14), `install.py` gained `--version`, and `gui.py` added version display in the header bar, an About dialog, and built-in Traditional Chinese (`zh-TW`) and English (`en`) localization with live switching and preference persistence under `~/.config/antigravity-manager/config.json`.
 
+## App 2.42.0 Renamed Its Executable (2026-12-18)
+
+Updating the App from `2.40.0` to `2.42.0` failed right after the download:
+
+```text
+Launcher not found. Candidates: [PosixPath('/tmp/antigravity-app.<random>/Antigravity-x64/antigravity-app')]
+```
+
+The tarball still unpacks to `Antigravity-x64/`, but the executable inside was renamed from `antigravity` to `antigravity-app`. The installer looked for one hard-coded name, so it stopped before touching `/opt`. The existing `2.40.0` install was left intact.
+
+In `v1.5.1`, each product lists candidate executable names in `binaries`, tried in order, and the command wrapper points at whichever one the archive contains. The App lists `antigravity-app` first and keeps `antigravity`, so a pinned older URL still installs. When none match, the error lists the expected names and the `antigravity*` files actually found.
+
+The same release added `desktopName: antigravity-app.desktop` to the App's `package.json`; `productName` is still `Antigravity`. The installer launches with `--ozone-platform=x11`, where window matching uses `StartupWMClass=Antigravity`, so the desktop entry was left as `antigravity.desktop`.
+
+The GUI runs the installed copy under `/usr/local/share/antigravity-installer`, not the repository. A fixed `main` reaches it through the manager's self-update, which compares `MANAGER_VERSION`; that is why the fix also bumps the version.
+
 ## Repository Hygiene
 
 This repo is intended to be public-safe.

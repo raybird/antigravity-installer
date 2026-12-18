@@ -85,6 +85,36 @@ class ProductConfigTest(unittest.TestCase):
             self.assertFalse(restart_helper.exists())
 
 
+class FindLauncherTest(unittest.TestCase):
+    """The app executable was renamed in 2.42.0; both layouts must install."""
+
+    def find(self, product, *names):
+        with TemporaryDirectory() as tmp:
+            extracted = Path(tmp)
+            for name in names:
+                (extracted / name).write_text("")
+            return install.find_launcher(extracted, install.PRODUCTS[product])
+
+    def test_app_finds_the_executable_renamed_in_2_42(self):
+        self.assertEqual(self.find("app", "antigravity-app", "chrome-sandbox"), "antigravity-app")
+
+    def test_app_still_finds_the_pre_2_42_executable(self):
+        self.assertEqual(self.find("app", "antigravity", "chrome-sandbox"), "antigravity")
+
+    def test_app_prefers_the_new_name_when_both_exist(self):
+        self.assertEqual(self.find("app", "antigravity", "antigravity-app"), "antigravity-app")
+
+    def test_ide_finds_its_executable(self):
+        self.assertEqual(self.find("ide", "antigravity-ide"), "antigravity-ide")
+
+    def test_missing_launcher_names_expected_and_found_files(self):
+        with self.assertRaises(SystemExit) as raised:
+            self.find("app", "antigravity-renamed-again")
+        message = str(raised.exception)
+        self.assertIn("antigravity-app", message)
+        self.assertIn("antigravity-renamed-again", message)
+
+
 class ParseDownloadPageTest(unittest.TestCase):
     """The download page is plain HTML since the site moved to Astro."""
 
