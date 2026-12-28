@@ -115,6 +115,28 @@ class FindLauncherTest(unittest.TestCase):
         self.assertIn("antigravity-renamed-again", message)
 
 
+class StartupWMClassTest(unittest.TestCase):
+    """2.42.0+ reports WM_CLASS=antigravity-app under X11/XWayland."""
+
+    def test_app_uses_antigravity_app_wm_class_for_renamed_executable(self):
+        self.assertEqual(
+            install.startup_wm_class_for(install.PRODUCTS["app"], "antigravity-app"),
+            "antigravity-app",
+        )
+
+    def test_app_keeps_legacy_wm_class_for_pre_2_42_executable(self):
+        self.assertEqual(
+            install.startup_wm_class_for(install.PRODUCTS["app"], "antigravity"),
+            "Antigravity",
+        )
+
+    def test_ide_keeps_its_default_wm_class(self):
+        self.assertEqual(
+            install.startup_wm_class_for(install.PRODUCTS["ide"], "antigravity-ide"),
+            "Antigravity IDE",
+        )
+
+
 class ParseDownloadPageTest(unittest.TestCase):
     """The download page is plain HTML since the site moved to Astro."""
 

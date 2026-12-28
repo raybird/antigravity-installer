@@ -268,7 +268,9 @@ The tarball still unpacks to `Antigravity-x64/`, but the executable inside was r
 
 In `v1.5.1`, each product lists candidate executable names in `binaries`, tried in order, and the command wrapper points at whichever one the archive contains. The App lists `antigravity-app` first and keeps `antigravity`, so a pinned older URL still installs. When none match, the error lists the expected names and the `antigravity*` files actually found.
 
-The same release added `desktopName: antigravity-app.desktop` to the App's `package.json`; `productName` is still `Antigravity`. The installer launches with `--ozone-platform=x11`, where window matching uses `StartupWMClass=Antigravity`, so the desktop entry was left as `antigravity.desktop`.
+The same release added `desktopName: antigravity-app.desktop` to the App's `package.json`; `productName` is still `Antigravity`. `v1.5.1` left `StartupWMClass=Antigravity` on the assumption that `--ozone-platform=x11` still matched `Antigravity`, but on GNOME Wayland (XWayland) `antigravity-app` actually sets `WM_CLASS` to `"antigravity-app", "antigravity-app"`, causing the Dock to spawn a second, unbranded `antigravity-app` icon instead of attaching to the pinned `antigravity.desktop` icon.
+
+In `v1.5.3` (2026-12-28), `install.py` derives `StartupWMClass` from the installed launcher executable (`antigravity-app` -> `antigravity-app`, while keeping `Antigravity` when installing an older archive with `antigravity`).
 
 The GUI runs the installed copy under `/usr/local/share/antigravity-installer`, not the repository. A fixed `main` reaches it through the manager's self-update, which compares `MANAGER_VERSION`; that is why the fix also bumps the version.
 

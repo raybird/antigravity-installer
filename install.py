@@ -17,7 +17,7 @@ import urllib.request
 from pathlib import Path
 
 
-MANAGER_VERSION = "1.5.2"
+MANAGER_VERSION = "1.5.3"
 MANAGER_REPO = os.environ.get("ANTIGRAVITY_INSTALLER_REPO", "raybird/antigravity-installer")
 MANAGER_REF = os.environ.get("ANTIGRAVITY_INSTALLER_REF", "main")
 MANAGER_BASE_URL = os.environ.get(
@@ -53,6 +53,8 @@ PRODUCTS = {
         "name": "Antigravity",
         "comment": "Google Antigravity 2.0 agent platform",
         "startup_wm_class": "Antigravity",
+        # 2.42.0+ emits WM_CLASS="antigravity-app" even under --ozone-platform=x11.
+        "startup_wm_classes": {"antigravity-app": "antigravity-app"},
         # Tried in order. 2.42.0 renamed the executable to antigravity-app;
         # the old name stays so --force on an older pinned URL still works.
         "binaries": ("antigravity-app", "antigravity"),
@@ -302,6 +304,11 @@ def find_launcher(extracted: Path, cfg: dict) -> str:
     )
 
 
+def startup_wm_class_for(cfg: dict, launcher: str) -> str:
+    """Return the StartupWMClass matching the installed launcher executable."""
+    return cfg.get("startup_wm_classes", {}).get(launcher, cfg["startup_wm_class"])
+
+
 def install_product(product: str, page: str, force: bool = False, progress=False) -> bool:
     """Install one product. Returns False when it was already up to date."""
     cfg = PRODUCTS[product]
@@ -419,7 +426,7 @@ def install_product(product: str, page: str, force: bool = False, progress=False
                     "Type=Application",
                     "Categories=Development;IDE;",
                     "StartupNotify=true",
-                    f"StartupWMClass={cfg['startup_wm_class']}",
+                    f"StartupWMClass={startup_wm_class_for(cfg, launcher)}",
                     "",
                 ]
             )
