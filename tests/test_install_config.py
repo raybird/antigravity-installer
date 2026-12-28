@@ -367,6 +367,16 @@ class InstallGuiTest(unittest.TestCase):
             with contextlib.ExitStack() as stack:
                 for name, value in targets.items():
                     stack.enter_context(patch.object(install, name, value))
+                for product, cfg in install.PRODUCTS.items():
+                    stack.enter_context(
+                        patch.dict(
+                            cfg,
+                            {
+                                "install_root": tmp / "opt" / cfg["install_root"].name,
+                                "desktop": targets["APPS"] / cfg["desktop"].name,
+                            },
+                        )
+                    )
                 out = io.StringIO()
                 stack.enter_context(contextlib.redirect_stdout(out))
                 yield targets
@@ -423,6 +433,36 @@ class InstallGuiTest(unittest.TestCase):
             install.install_gui()
 
             self.assertNotIn("stale", targets["GUI_COMMAND"].read_text())
+
+    def test_install_gui_refreshes_stale_product_desktop_entry(self):
+        with self.staging():
+            cfg = install.PRODUCTS["app"]
+            target_dir = cfg["install_root"] / cfg["expected_top"]
+            target_dir.mkdir(parents=True)
+            (target_dir / "antigravity-app").write_text("")
+            cfg["desktop"].parent.mkdir(parents=True, exist_ok=True)
+            cfg["desktop"].write_text(
+                install.product_desktop_entry(cfg, "antigravity")
+            )
+
+            install.install_gui()
+
+            updated = cfg["desktop"].read_text()
+            self.assertIn("StartupWMClass=antigravity-app\n", updated)
+            self.assertTrue(cfg["desktop"].stat().st_mode & 0o111)
+
+    def test_refresh_skips_uninstalled_and_up_to_date_products(self):
+        with self.staging():
+            cfg = install.PRODUCTS["app"]
+            self.assertEqual(install.refresh_installed_product_desktops(), [])
+            self.assertFalse(cfg["desktop"].exists())
+
+            target_dir = cfg["install_root"] / cfg["expected_top"]
+            target_dir.mkdir(parents=True)
+            (target_dir / "antigravity-app").write_text("")
+            install.write_product_desktop(cfg, "antigravity-app")
+
+            self.assertEqual(install.refresh_installed_product_desktops(), [])
 
 
 class GuiRuntimeProblemsTest(unittest.TestCase):

@@ -272,6 +272,8 @@ The same release added `desktopName: antigravity-app.desktop` to the App's `pack
 
 In `v1.5.3` (2026-12-28), `install.py` derives `StartupWMClass` from the installed launcher executable (`antigravity-app` -> `antigravity-app`, while keeping `Antigravity` when installing an older archive with `antigravity`).
 
+In `v1.5.4` (2026-12-28), `install_gui()` also refreshes stale `.desktop` entries for products already installed in the same install mode, so updating the manager self-heals existing `StartupWMClass` values without forcing an App reinstall.
+
 The GUI runs the installed copy under `/usr/local/share/antigravity-installer`, not the repository. A fixed `main` reaches it through the manager's self-update, which compares `MANAGER_VERSION`; that is why the fix also bumps the version.
 
 ## Repository Hygiene

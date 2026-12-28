@@ -17,7 +17,7 @@ import urllib.request
 from pathlib import Path
 
 
-MANAGER_VERSION = "1.5.3"
+MANAGER_VERSION = "1.5.4"
 MANAGER_REPO = os.environ.get("ANTIGRAVITY_INSTALLER_REPO", "raybird/antigravity-installer")
 MANAGER_REF = os.environ.get("ANTIGRAVITY_INSTALLER_REF", "main")
 MANAGER_BASE_URL = os.environ.get(
@@ -309,6 +309,60 @@ def startup_wm_class_for(cfg: dict, launcher: str) -> str:
     return cfg.get("startup_wm_classes", {}).get(launcher, cfg["startup_wm_class"])
 
 
+def product_desktop_entry(cfg: dict, launcher: str) -> str:
+    """Render the .desktop file content for a product and its launcher binary."""
+    return "\n".join(
+        [
+            "[Desktop Entry]",
+            f"Name={cfg['name']}",
+            f"Comment={cfg['comment']}",
+            f"Exec={cfg['command']} %U",
+            f"Icon={cfg['icon']}",
+            "Terminal=false",
+            "Type=Application",
+            "Categories=Development;IDE;",
+            "StartupNotify=true",
+            f"StartupWMClass={startup_wm_class_for(cfg, launcher)}",
+            "",
+        ]
+    )
+
+
+def write_product_desktop(cfg: dict, launcher: str) -> None:
+    """Write a product's .desktop file and mark it executable."""
+    cfg["desktop"].parent.mkdir(parents=True, exist_ok=True)
+    cfg["desktop"].write_text(product_desktop_entry(cfg, launcher))
+    cfg["desktop"].chmod(cfg["desktop"].stat().st_mode | stat.S_IXUSR)
+
+
+def refresh_installed_product_desktops() -> list[str]:
+    """Rewrite stale .desktop entries for products already installed in this mode."""
+    updated: list[str] = []
+    for product, cfg in PRODUCTS.items():
+        top = cfg.get("install_top", cfg["expected_top"])
+        target_dir = cfg["install_root"] / top
+        desktop = cfg["desktop"]
+        if not target_dir.is_dir() or not desktop.exists():
+            continue
+        launcher = next(
+            (name for name in cfg["binaries"] if (target_dir / name).is_file()),
+            None,
+        )
+        if not launcher:
+            continue
+        expected = product_desktop_entry(cfg, launcher)
+        try:
+            current = desktop.read_text()
+        except OSError:
+            current = None
+        if current == expected:
+            continue
+        write_product_desktop(cfg, launcher)
+        print(f"Updated {cfg['name']} desktop entry at {desktop}")
+        updated.append(product)
+    return updated
+
+
 def install_product(product: str, page: str, force: bool = False, progress=False) -> bool:
     """Install one product. Returns False when it was already up to date."""
     cfg = PRODUCTS[product]
@@ -413,25 +467,7 @@ def install_product(product: str, page: str, force: bool = False, progress=False
         ICONS.mkdir(parents=True, exist_ok=True)
         shutil.copy2(icon_staged, cfg["icon"])
 
-        APPS.mkdir(parents=True, exist_ok=True)
-        cfg["desktop"].write_text(
-            "\n".join(
-                [
-                    "[Desktop Entry]",
-                    f"Name={cfg['name']}",
-                    f"Comment={cfg['comment']}",
-                    f"Exec={cfg['command']} %U",
-                    f"Icon={cfg['icon']}",
-                    "Terminal=false",
-                    "Type=Application",
-                    "Categories=Development;IDE;",
-                    "StartupNotify=true",
-                    f"StartupWMClass={startup_wm_class_for(cfg, launcher)}",
-                    "",
-                ]
-            )
-        )
-        cfg["desktop"].chmod(cfg["desktop"].stat().st_mode | stat.S_IXUSR)
+        write_product_desktop(cfg, launcher)
 
     print(f"Installed {cfg['name']} {version} at {target_dir}")
     emit_progress(progress, product, "done")
@@ -556,6 +592,7 @@ def install_gui() -> bool:
         )
     )
     GUI_DESKTOP.chmod(GUI_DESKTOP.stat().st_mode | stat.S_IXUSR)
+    refresh_installed_product_desktops()
 
     print(f"Installed Antigravity Manager at {GUI_COMMAND}")
     for problem in gui_runtime_problems():
